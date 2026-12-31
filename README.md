@@ -1,182 +1,100 @@
 # YT Notation Extract
 
-## Purpose
+Turn sheet music already visible in a local MP4 into a printable PDF. The tool combines frames to reduce moving highlights and stitches overlapping score views, so you can collect a score that appears a few systems at a time.
 
-YT Notation Extract is a local tool for turning a local MP4 video of sheet music into a readable PDF.
+The video must be on disk. The PDF contains images of the score. Results are best when staff lines are clear, the notation stays in a fixed area, and each view holds long enough to capture.
 
-The tool analyzes the video, finds stable notation views, extracts notation regions, flags duplicate or near-duplicate regions for review, stitches overlapping partial views into reconstructed page images, and generates an image-based PDF.
+## Quick start
 
-It is intended for videos where the sheet music is already visible in the frame, including videos that show only part of the score at a time, such as two systems or staff lines per view.
+Install Git and Python, then run these commands in a terminal. The examples were tested on Windows with Python 3.11. If your Windows setup uses the Python launcher, substitute `py` for `python`.
 
-## How to use
-
-Install the Python dependencies:
-
-```bash
-pip install -r requirements.txt
+```sh
+git clone https://github.com/CortexFire/YT-Notation-Extract.git
+cd YT-Notation-Extract
+python -m pip install -r requirements.txt
 ```
 
-Place a local MP4 file somewhere on your machine, for example:
+### Windows launcher
 
-```text
-input/video.mp4
+1. Double-click [Launch Sheet Video To PDF.bat](Launch%20Sheet%20Video%20To%20PDF.bat), which uses the `py` launcher. You can also run `python windows_app.py` from the repository folder.
+2. Enter the MP4 path. Press Enter at the notation-area prompt to detect the score automatically.
+3. Choose where to save the output, whether to keep review files, and the PDF orientation. If you save next to `video.mp4`, the PDF is named `video_sheet_music.pdf` and optional review files go in `video_sheet_music_assets/`.
+
+### Command line
+
+Replace `input/video.mp4` with your local MP4 path. Quote paths that contain spaces.
+
+```sh
+python main.py --input "input/video.mp4" --output "output/sheet_music.pdf"
 ```
 
-Run the tool:
+The command writes `output/sheet_music.pdf` plus review files under `output/`. The default page size is US Letter in portrait orientation. Run `python main.py --help` for all options.
 
-```bash
-python main.py --input input/video.mp4 --output output/sheet_music.pdf
+## Outputs and review
+
+| File or folder in `output/` | What it contains |
+| --- | --- |
+| `sheet_music.pdf` | The printable score |
+| `localization/roi_preview.jpg` | The detected or manually selected crop drawn on the first frame |
+| `stable_views/` and `extracted_regions/` | JPEGs of the cleaned score views and extracted regions |
+| `stitched_pages/` | JPEGs of the pages used to make the PDF |
+| `manifest.json` | Crop coordinates, source timestamps, duplicate flags, and warnings |
+
+Use `--no-debug-files` for PDF-only output. Use `--no-review-assets` to skip the crop preview and both sets of score-view images while keeping the stitched pages and manifest. Use `--output-dir` to move the review files independently of the PDF.
+
+Use a dedicated review folder. By default, a run clears the generated asset folders and the previous manifest in that folder before processing. `--no-clean-output` skips this cleanup. An output PDF, manifest, or crop preview can still replace a file at the same path.
+
+## When the score is hard to detect
+
+Instructors, keyboards, and captions outside the crop are excluded from score comparison. Moving highlights over the notation can be reduced by combining frames of the same score view. The tool can stop with an error if it cannot find a reliable crop or remove an overlay cleanly.
+
+If automatic detection fails or the crop preview cuts off notation, pass `--notation-roi x,y,width,height`. Use source-video pixels measured from the top-left corner. For example, on a 640 × 360 video where the score occupies the top strip, you could use this command. Adjust the rectangle to fit your video.
+
+```sh
+python main.py --input "input/video.mp4" --output "output/sheet_music.pdf" --notation-roi 10,18,620,132
 ```
 
-On Windows, if `python` is not available but the Python launcher is installed, use:
+If the MP4 cannot be opened or decoded, check that your OpenCV installation supports the file's codec. [Report persistent problems on GitHub](https://github.com/CortexFire/YT-Notation-Extract/issues) with the error message, frame dimensions, and any crop coordinates you used.
 
-```bash
-py main.py --input input/video.mp4 --output output/sheet_music.pdf
-```
+## Save settings in JSON
 
-The command-line app prints a live elapsed-time tracker while it works.
-
-Optional output controls:
-
-```bash
-python main.py \
-  --input input/video.mp4 \
-  --output output/sheet_music.pdf \
-  --output-dir output \
-  --page-preset letter \
-  --page-orientation portrait \
-  --duplicate-policy flag \
-  --notation-roi 0,0,1280,230 \
-  --no-debug-files
-```
-
-Useful output flags:
-
-- `--output-dir` sets where debug files are written when debug output is enabled.
-- `--no-debug-files` writes only the final PDF. Intermediate page images are still created temporarily so the PDF can be generated, then removed.
-- `--no-review-assets` keeps debug output enabled but skips stable-view and extracted-region review JPGs. Stitched page JPGs and `manifest.json` are still written.
-- `--no-clean-output` prevents the app from deleting prior generated output files before a run.
-- `--notation-roi x,y,width,height` overrides automatic notation-area detection with source-video pixel coordinates.
-
-By default, the tool detects one fixed notation area from staff-line structure across the video. Frame comparison and duplicate detection use only that area, so instructors, keyboards, visualizers, and captions elsewhere in the frame do not create false score views. Moving colored indicators over the score are removed by combining several frames from each unchanged score view.
-
-If automatic localization or overlay cleanup is not reliable enough, the run stops without writing a misleading PDF. Use the localization preview in the debug assets to review the detected box, or rerun with `--notation-roi` to provide the area explicitly.
-
-You can also run the Windows prompt-based app:
-
-```bash
-py windows_app.py
-```
-
-It asks for the MP4 path, an optional notation area (`x,y,width,height`; blank uses automatic detection), whether outputs should be placed next to the MP4, whether to output debug files, and whether the PDF should be portrait (`p`) or landscape (`l`). If you choose a custom output location and disable debug files, it asks only for the PDF path. If you enable debug files with a custom output location, it also asks for the debug files folder.
-
-## One-click Windows app
-
-Build the double-clickable Windows executable:
-
-```powershell
-py -m pip install -r requirements.txt
-py -m pip install -r requirements-dev.txt
-.\scripts\build-windows.ps1
-```
-
-Then run:
-
-```text
-dist\SheetVideoToPdf.exe
-```
-
-Double-clicking the EXE opens the same prompt-based app. Paste the MP4 path, choose whether to place outputs next to the MP4, and choose whether to keep debug files. The window stays open at the end so the success message or any readable error can be seen.
-
-You can also use a JSON config file:
-
-```bash
-python main.py --config config.json
-```
-
-Example config:
+Save this as `config.json` in the repository folder to produce a landscape PDF without saving review files.
 
 ```json
 {
   "input_video": "input/video.mp4",
   "output_pdf": "output/sheet_music.pdf",
-  "output_dir": "output",
-  "page_preset": "letter",
-  "page_orientation": "portrait",
-  "page_margin_inches": 0.35,
-  "target_systems_per_page": "auto",
-  "duplicate_policy": "flag",
-  "notation_roi": null,
-  "output_debug_files": false,
-  "generate_review_assets": true,
-  "jpeg_quality": 92,
-  "pdf_dpi": 200,
-  "clean_output": true
+  "page_orientation": "landscape",
+  "output_debug_files": false
 }
 ```
 
-The tool automatically decides the frame analysis cadence. You do not need to configure a sample rate.
-
-To save a manual notation area in JSON, replace `null` with an object:
-
-```json
-{
-  "notation_roi": {"x": 0, "y": 0, "width": 1280, "height": 230}
-}
+```sh
+python main.py --config config.json
 ```
 
-When `output_debug_files` is true, generated outputs are written under the output folder:
+Relative paths are resolved from the directory where you run the command. CLI flags override values from the file. Omit `notation_roi` for automatic detection, or set it to an object with `x`, `y`, `width`, and `height` keys. The [config defaults](src/sheet_video_to_pdf/models.py#L36) show the available fields.
 
-```text
-output/
-  localization/
-    roi_preview.jpg
-  stable_views/
-  extracted_regions/
-  stitched_pages/
-  manifest.json
-  sheet_music.pdf
+## Build the Windows executable
+
+After installing the runtime dependencies, run these commands in PowerShell from the repository folder. The build script uses the Windows Python launcher (`py`).
+
+```powershell
+py -m pip install -r requirements-dev.txt
+.\scripts\build-windows.ps1
 ```
 
-When `output_debug_files` is false, only the PDF is left in the selected output location.
+Open `dist\SheetVideoToPdf.exe` to use the same prompts as the batch launcher.
 
-## Dependencies
+## Development
 
-Python dependencies are listed in `requirements.txt`:
+After installing the runtime dependencies, install the development dependencies and run the tests from the repository folder.
 
-```text
-opencv-python
-pillow
-img2pdf
-numpy
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-FFmpeg is recommended as a system dependency because it improves MP4 codec support for OpenCV.
+## License
 
-Example FFmpeg installation commands:
-
-```bash
-# macOS
-brew install ffmpeg
-
-# Windows
-winget install Gyan.FFmpeg
-
-# Ubuntu/Debian
-sudo apt-get install ffmpeg
-```
-
-For development and tests:
-
-```bash
-pip install -r requirements-dev.txt
-pytest
-```
-
-## Notes on downloading MP4s
-
-This project does not download videos and does not integrate with YouTube. It only processes local MP4 files that you already have.
-
-If your source is a YouTube video or another online video, use a separate YouTube downloader, video extraction app, or downloader service to create the MP4 first, then provide that local file to this tool.
-
-Make sure you have the right to download and process the video, and follow the terms of the platform hosting it.
+The repository does not currently include a license.
